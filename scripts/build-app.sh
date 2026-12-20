@@ -7,7 +7,7 @@ clt_sdk="$(xcode-select -p)/SDKs/MacOSX26.sdk"
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 
-version="${APP_VERSION:-0.1.0}"
+version="${APP_VERSION:-0.0.0}"
 app="$PWD/build/Keyboard Cleaner.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
