@@ -55,3 +55,18 @@ jobs:
         run: |
           bash scripts/build-app.sh
           codesign --verify --deep --strict "build/Keyboard Cleaner.app"
+
+      - name: Build and verify disk image
+        run: |
+          dmg=build/KeyboardCleaner-ci-macos-arm64.dmg
+          bash scripts/build-dmg.sh "build/Keyboard Cleaner.app" "$dmg"
+          mountpoint="$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          entries="$(ls -A "$mountpoint")"
+          if [[ "$entries" != $'Applications\nKeyboard Cleaner.app' || "$(readlink "$mountpoint/Applications")" != /Applications ]]; then
+            echo "::error::The disk image must hold only Keyboard Cleaner.app and an Applications link to /Applications"
+            ls -lA "$mountpoint"
+            exit 1
+          fi
+          codesign --verify --deep --strict "$mountpoint/Keyboard Cleaner.app"
