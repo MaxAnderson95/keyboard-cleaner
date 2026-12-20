@@ -16,18 +16,27 @@ enum KeyboardCleanerApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let session = CleaningSession()
+    private let updater = Updater()
     private var windows: [NSWindow] = []
+    private var presentingUpdate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Sparkle relaunches the app after installing an update from the post-clean alert; locking input again then
+        // would force a second clean.
+        if Updater.consumeUpdateRelaunch() {
+            NSApp.terminate(nil)
+            return
+        }
         NSApp.mainMenu = Self.makeMainMenu()
         let mainScreen = NSScreen.main
         windows = NSScreen.screens.map { screen in
             let content: AnyView = screen == mainScreen
-                ? AnyView(RootView(session: session))
+                ? AnyView(RootView(session: session, updater: updater))
                 : AnyView(Backdrop(session: session))
             return OverlayWindow(screen: screen, content: content)
         }
         session.onPhaseChange = { [weak self] phase in self?.apply(phase) }
+        session.onUnlocked = { [weak self] in self?.leave() }
         session.startCleaning()
         apply(session.phase)
         NSApp.activate()
@@ -35,7 +44,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windows.first { $0.screen == mainScreen }?.makeKey()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // While Sparkle's windows are the only ones on screen, closing one (such as the alert, before the download progress
+    // window opens) must not quit the app mid-update.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !presentingUpdate }
+
+    /// Quits after a finished clean, unless a scheduled update is waiting. Then the overlay steps aside for Sparkle's
+    /// alert, and the app quits when the update session ends or Sparkle relaunches it to install.
+    private func leave() {
+        guard updater.hasPendingUpdate else {
+            NSApp.terminate(nil)
+            return
+        }
+        presentingUpdate = true
+        NSApp.presentationOptions = []
+        windows.forEach {
+            $0.level = .normal
+            $0.orderOut(nil)
+        }
+        updater.presentPendingUpdate { NSApp.terminate(nil) }
+    }
 
     private func apply(_ phase: CleaningSession.Phase) {
         // System Settings has to be able to sit above us while Accessibility access is granted.

@@ -25,6 +25,8 @@ You need an Apple Silicon Mac on macOS 26 or newer.
 
 Releases are signed with Developer ID and notarized, so updates keep the Accessibility grant. If you are upgrading from v0.1.0 or another ad-hoc signed build, grant Accessibility once more after the upgrade.
 
+Keyboard Cleaner updates itself with [Sparkle](https://sparkle-project.org). It checks for a new release in the background but never interrupts a clean: when one is available, Sparkle's update alert appears after you finish and the keyboard is unlocked. The app quits when you skip or postpone the update; installing it quits as well, without another clean. Tick "Automatically download and install updates in the future" in that alert to install them on quit without asking. The Accessibility screen also shows the installed version and a Check for Updates button. Copies older than the first release with Sparkle do not update themselves, so download that release by hand once.
+
 ## Limits
 
 - The Touch ID / power button is handled by hardware and still works. Pressing it can lock or sleep the Mac.

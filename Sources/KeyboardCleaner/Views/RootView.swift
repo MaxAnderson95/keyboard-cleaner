@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     let session: CleaningSession
+    let updater: Updater
 
     private static let canvas = CGSize(width: 980, height: 860)
 
@@ -25,7 +26,7 @@ struct RootView: View {
         ZStack {
             switch session.phase {
             case .needsPermission:
-                PermissionCard(session: session)
+                PermissionCard(session: session, updater: updater)
                     .transition(.opacity.combined(with: .scale(scale: 0.97)))
             case .ready, .cleaning:
                 CleaningStage(session: session)
@@ -183,6 +184,11 @@ private struct MeterStyle: ProgressViewStyle {
 
 private struct PermissionCard: View {
     let session: CleaningSession
+    let updater: Updater
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -212,11 +218,19 @@ private struct PermissionCard: View {
             .font(.system(size: 12))
             .foregroundStyle(.white.opacity(0.45))
 
-            Button("Quit", action: session.quit)
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.45))
-                .keyboardShortcut(.cancelAction)
+            HStack(spacing: 6) {
+                Button("Quit", action: session.quit)
+                    .keyboardShortcut(.cancelAction)
+                Text("·")
+                Text("Version \(version)")
+                Text("·")
+                Button(updater.pendingVersion.map { "Update to \($0)" } ?? "Check for Updates", action: updater.checkForUpdates)
+                    .foregroundStyle(.white.opacity(updater.pendingVersion == nil ? 0.45 : 0.8))
+                    .disabled(!updater.canCheckForUpdates)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
+            .foregroundStyle(.white.opacity(0.45))
         }
         .padding(36)
         .frame(width: 480)
