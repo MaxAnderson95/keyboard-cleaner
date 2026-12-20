@@ -7,6 +7,7 @@ clt_sdk="$(xcode-select -p)/SDKs/MacOSX26.sdk"
 swift build -c release --arch arm64
 bin="$(swift build -c release --arch arm64 --show-bin-path)"
 
+version="${APP_VERSION:-0.1.0}"
 app="$PWD/build/Keyboard Cleaner.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -16,18 +17,22 @@ cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>net.maxanderson.keyboard-cleaner</string>
+<key>CFBundleIdentifier</key><string>tech.maxanderson.keyboard-cleaner</string>
 <key>CFBundleName</key><string>Keyboard Cleaner</string>
 <key>CFBundleDisplayName</key><string>Keyboard Cleaner</string>
 <key>CFBundleExecutable</key><string>KeyboardCleaner</string>
 <key>CFBundleIconFile</key><string>KeyboardCleaner</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$(date -u +%Y%m%d%H%M%S)</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 EOF
-codesign --force --sign - "$app"
+identity="${CODESIGN_IDENTITY:--}"
+sign=(codesign --force --options runtime --sign "$identity")
+[[ "$identity" == - ]] || sign+=(--timestamp)
+"${sign[@]}" "$app"
+codesign --verify --strict "$app"
 printf '%s\n' "$app"
