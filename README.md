@@ -18,10 +18,11 @@ To finish, hold the space bar on its own for 5 seconds. Pressing any other key d
 
 You need an Apple Silicon Mac on macOS 26 or newer.
 
-1. Download `KeyboardCleaner-v0.1.0-macos-arm64.zip` from the [latest release](https://github.com/MaxAnderson95/keyboard-cleaner/releases/latest).
-2. Unzip it and drag `Keyboard Cleaner.app` into `~/Applications` or `/Applications`.
-3. Open it.
-4. Allow Accessibility access when asked (System Settings > Privacy & Security > Accessibility). Cleaning starts on its own as soon as access is on.
+1. Download the `KeyboardCleaner-<version>-macos-arm64.dmg` disk image from the [latest release](https://github.com/MaxAnderson95/keyboard-cleaner/releases/latest).
+2. Open it and drag `Keyboard Cleaner` onto the `Applications` folder in its window.
+3. Close the window and eject the `Keyboard Cleaner` disk image.
+4. Open Keyboard Cleaner from Applications.
+5. Allow Accessibility access when asked (System Settings > Privacy & Security > Accessibility). Cleaning starts on its own as soon as access is on.
 
 Releases are signed with Developer ID and notarized, so updates keep the Accessibility grant. If you are upgrading from v0.1.0 or another ad-hoc signed build, grant Accessibility once more after the upgrade.
 
@@ -36,6 +37,7 @@ Keyboard Cleaner updates itself with [Sparkle](https://sparkle-project.org). It 
 
 ```sh
 bash scripts/build-app.sh    # builds build/Keyboard Cleaner.app
+bash scripts/build-dmg.sh "build/Keyboard Cleaner.app" build/KeyboardCleaner.dmg    # packages it as a disk image
 bash scripts/test.sh         # runs the tests
 bash scripts/make-icon.sh    # regenerates the app icon from assets/icon.svg
 ```

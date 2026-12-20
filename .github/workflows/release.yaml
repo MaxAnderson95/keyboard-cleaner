@@ -18,6 +18,7 @@ jobs:
       contents: read
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DMG: build/KeyboardCleaner-${{ github.ref_name }}-macos-arm64.dmg
     outputs:
       prerelease: ${{ steps.version.outputs.prerelease }}
       version: ${{ steps.version.outputs.version }}
@@ -145,32 +146,74 @@ jobs:
           echo "$assessment"
           grep -q 'source=Notarized Developer ID' <<<"$assessment"
 
-      - name: Package app
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Build and sign the disk image
         shell: bash
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "build/Keyboard Cleaner.app" "build/KeyboardCleaner-${TAG}-macos-arm64.zip"
+          bash scripts/build-dmg.sh "build/Keyboard Cleaner.app" "$DMG"
+          codesign --force --sign "$CODESIGN_IDENTITY" --timestamp "$DMG"
+
+      - name: Notarize and staple the disk image
+        env:
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ vars.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ vars.APP_STORE_CONNECT_API_ISSUER_ID }}
+        shell: bash
+        run: |
+          key="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printenv APP_STORE_CONNECT_API_KEY > "$key")
+          credentials=(--key "$key" --key-id "$APP_STORE_CONNECT_API_KEY_ID" --issuer "$APP_STORE_CONNECT_API_ISSUER_ID")
+          result="$(xcrun notarytool submit "$DMG" "${credentials[@]}" --wait --timeout 1h --output-format json)" || true
+          id="$(jq -r '.id // empty' <<<"$result")"
+          status="$(jq -r '.status // empty' <<<"$result")"
+          if [[ "$status" != Accepted ]]; then
+            echo "::error::Notarization of the disk image did not succeed (status: ${status:-none})"
+            echo "$result"
+            [[ -z "$id" ]] || xcrun notarytool log "$id" "${credentials[@]}" || true
+            exit 1
+          fi
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          assessment="$(spctl -a -t open --context context:primary-signature -vv "$DMG" 2>&1)"
+          echo "$assessment"
+          grep -q 'source=Notarized Developer ID' <<<"$assessment"
+
+      - name: Verify the disk image contents
+        shell: bash
+        run: |
+          mountpoint="$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$DMG"
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          app="$mountpoint/Keyboard Cleaner.app"
+          entries="$(ls -A "$mountpoint")"
+          if [[ "$entries" != $'Applications\nKeyboard Cleaner.app' || "$(readlink "$mountpoint/Applications")" != /Applications ]]; then
+            echo "::error::The disk image must hold only Keyboard Cleaner.app and an Applications link to /Applications"
+            ls -lA "$mountpoint"
+            exit 1
+          fi
+          codesign --verify --strict --deep --verbose=2 "$app"
+          assessment="$(spctl -a -vv "$app" 2>&1)"
+          echo "$assessment"
+          grep -q 'source=Notarized Developer ID' <<<"$assessment"
 
       - name: Sign the update for Sparkle
         id: sparkle
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-          TAG: ${{ github.ref_name }}
         shell: bash
         run: |
-          archive="build/KeyboardCleaner-${TAG}-macos-arm64.zip"
           plist="build/Keyboard Cleaner.app/Contents/Info.plist"
           key="$RUNNER_TEMP/sparkle.key"
           trap 'rm -f "$key"' EXIT
           (umask 077 && printenv SPARKLE_ED_PRIVATE_KEY > "$key")
           # The Swift package's copy of sign_update matches the Sparkle version the app links.
           sign_update=.build/artifacts/sparkle/Sparkle/bin/sign_update
-          signature="$("$sign_update" --ed-key-file "$key" -p "$archive")"
-          "$sign_update" --verify --ed-key-file "$key" "$archive" "$signature"
+          # Stapling changes the file, so this signs the final, stapled image.
+          signature="$("$sign_update" --ed-key-file "$key" -p "$DMG")"
+          "$sign_update" --verify --ed-key-file "$key" "$DMG" "$signature"
           {
             echo "ed_signature=$signature"
-            echo "length=$(stat -f %z "$archive")"
+            echo "length=$(stat -f %z "$DMG")"
             echo "bundle_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
             echo "minimum_system_version=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")"
           } >> "$GITHUB_OUTPUT"
@@ -178,7 +221,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: keyboard-cleaner-macos-arm64
-          path: build/KeyboardCleaner-*-macos-arm64.zip
+          path: ${{ env.DMG }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -215,7 +258,7 @@ jobs:
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         shell: bash
         run: |
-          asset="KeyboardCleaner-${TAG}-macos-arm64.zip"
+          asset="KeyboardCleaner-${TAG}-macos-arm64.dmg"
           (cd dist && sha256sum "$asset" > SHA256SUMS)
           args=(--verify-tag --title "$TAG" --generate-notes)
           if [[ "$PRERELEASE" == true ]]; then
@@ -232,7 +275,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           APP_NAME: Keyboard Cleaner
           FEED_URL: https://keyboard-cleaner.maxanderson.tech/updates/macos/appcast.xml
-          ASSET: KeyboardCleaner-${{ github.ref_name }}-macos-arm64.zip
+          ASSET: KeyboardCleaner-${{ github.ref_name }}-macos-arm64.dmg
           APP_VERSION: ${{ needs.build.outputs.version }}
           BUNDLE_VERSION: ${{ needs.build.outputs.bundle_version }}
           MINIMUM_SYSTEM_VERSION: ${{ needs.build.outputs.minimum_system_version }}
