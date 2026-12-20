@@ -20,10 +20,10 @@ You need an Apple Silicon Mac on macOS 26 or newer.
 
 1. Download `KeyboardCleaner-v0.1.0-macos-arm64.zip` from the [latest release](https://github.com/MaxAnderson95/keyboard-cleaner/releases/latest).
 2. Unzip it and drag `Keyboard Cleaner.app` into `~/Applications` or `/Applications`.
-3. Open it. The app is signed ad-hoc rather than notarized, so macOS may block the first launch. If it does, go to System Settings > Privacy & Security and click **Open Anyway**.
+3. Open it.
 4. Allow Accessibility access when asked (System Settings > Privacy & Security > Accessibility). Cleaning starts on its own as soon as access is on.
 
-Each new version has a new ad-hoc signature, so macOS forgets the Accessibility grant after an update. Remove Keyboard Cleaner from the Accessibility list and add it again.
+Releases are signed with Developer ID and notarized, so updates keep the Accessibility grant. If you are upgrading from v0.1.0 or another ad-hoc signed build, grant Accessibility once more after the upgrade.
 
 ## Limits
 
