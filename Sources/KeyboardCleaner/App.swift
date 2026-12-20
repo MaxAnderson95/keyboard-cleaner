@@ -21,6 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var presentingUpdate = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Sparkle relaunches the app after installing an update from the post-clean alert; locking input again then
+        // would force a second clean.
+        if Updater.consumeUpdateRelaunch() {
+            NSApp.terminate(nil)
+            return
+        }
         NSApp.mainMenu = Self.makeMainMenu()
         let mainScreen = NSScreen.main
         windows = NSScreen.screens.map { screen in

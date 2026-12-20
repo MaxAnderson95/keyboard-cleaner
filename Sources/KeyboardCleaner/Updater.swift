@@ -7,7 +7,18 @@ import Sparkle
 /// Keyboard Cleaner locks all input from launch until the clean finishes, so Sparkle never shows a scheduled update
 /// itself. The update waits in `pendingVersion` until `presentPendingUpdate(then:)` shows it once input is unlocked.
 @MainActor @Observable
-final class Updater: NSObject, SPUStandardUserDriverDelegate {
+final class Updater: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    private nonisolated static let relaunchedForUpdateKey = "RelaunchedForUpdate"
+
+    /// Whether Sparkle launched this process right after installing an update, which only happens after a finished
+    /// clean. Clears the record so the next launch cleans normally.
+    static func consumeUpdateRelaunch() -> Bool {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: relaunchedForUpdateKey) else { return false }
+        defaults.removeObject(forKey: relaunchedForUpdateKey)
+        return true
+    }
+
     /// The version of a scheduled update the user has not looked at yet.
     private(set) var pendingVersion: String?
     private(set) var canCheckForUpdates = false
@@ -18,7 +29,7 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
 
     override init() {
         super.init()
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
         canCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
             MainActor.assumeIsolated { self?.canCheckForUpdates = updater.canCheckForUpdates }
         }
@@ -37,6 +48,10 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate {
     func presentPendingUpdate(then onSessionEnd: @escaping @MainActor @Sendable () -> Void) {
         self.onSessionEnd = onSessionEnd
         checkForUpdates()
+    }
+
+    nonisolated func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+        UserDefaults.standard.set(true, forKey: Self.relaunchedForUpdateKey)
     }
 
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
