@@ -23,10 +23,13 @@ final class CleaningSession {
     var trackpadWiped: Bool { trackpadTouchedAt != nil }
 
     @ObservationIgnored var onPhaseChange: (Phase) -> Void = { _ in }
+    /// Runs once, after a finished clean has released the lock. Quits by default.
+    @ObservationIgnored var onUnlocked: () -> Void = { NSApp.terminate(nil) }
     @ObservationIgnored private let lock = InputLock()
     @ObservationIgnored private var permissionWatcher: Task<Void, Never>?
     @ObservationIgnored private var exitWatcher: Task<Void, Never>?
     @ObservationIgnored private var farewellElapsed = false
+    @ObservationIgnored private var unlocked = false
 
     private static let farewellDuration: Duration = .seconds(1.8)
     /// Upper bound on waiting for the space bar to come up after the hold, in case its key-up is lost.
@@ -103,13 +106,20 @@ final class CleaningSession {
             self?.farewellElapsed = true
             self?.quitWhenReleased()
             try? await Task.sleep(for: Self.releaseTimeout)
-            self?.quit()
+            self?.unlock()
         }
     }
 
     private func quitWhenReleased() {
         guard farewellElapsed, !pressedKeys.contains(ExitHold.spaceBar) else { return }
-        quit()
+        unlock()
+    }
+
+    private func unlock() {
+        guard !unlocked else { return }
+        unlocked = true
+        lock.release()
+        onUnlocked()
     }
 
     private func watchForPermission() {
